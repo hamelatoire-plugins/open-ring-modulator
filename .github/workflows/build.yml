@@ -156,7 +156,7 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R target/bundled/*.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
-          auval -v aufx Chrs Hmlt
+          auval -v aufx Rmfs Hmlt
 
       - uses: actions/upload-artifact@v4
         if: needs.version.outputs.build == 'true'
