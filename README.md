@@ -20,6 +20,10 @@ the same number of Hz with a single-sideband shifter, and watch the spectrum mov
 - **Feedback** up to 95% through a soft limiter: rising or falling spirals in shift mode,
   denser sidebands in ring mode.
 - **Mix** with the dry sound (at 0% the input comes through bit for bit) and **Output** gain.
+- **Factory presets** for both modes: Bell Tones, Robot Voice, Choppy Tremolo, Clanging Metal,
+  Drifting Sidebands and Envelope Growl ring; Wide Detune, Endless Rise, Endless Fall, Off-Key
+  Shimmer and Seasick Drop shift. They leave the mix and output where they are, and the menu
+  shows a preset's name until a knob moves.
 - The **input's and output's spectra**, live, with the carrier or the shift marked; the
   **carrier's waveform** or a **phasor** turning with the shift; and where the modulation has
   moved the frequency within its range.
@@ -117,7 +121,8 @@ opposite shift and quarter-cycle carrier, that a zero shift keeps the level, tha
 the envelope move the frequency by the depth in octaves, that frequencies stay below Nyquist,
 stability at maximum feedback with the tail decaying to silence, no NaNs or denormals from
 extreme settings or NaN and infinite input, that switching the mode doesn't click, mono input,
-the waveforms and the polyBLEP, the envelope follower, the editor's sample ring, and that
+the waveforms and the polyBLEP, the envelope follower, the editor's sample ring, that every
+preset names real parameters in range, sets them and is recognised once applied, and that
 processing never allocates.
 
 ## Releases
