@@ -152,6 +152,7 @@ impl NiceEguiApp for RingModEditor {
         let (params, shared) = (&*self.params, &*self.shared);
         self.spectrum.update(shared);
         let spectrum = &self.spectrum;
+        let advanced = params.advanced_view.load(Ordering::Relaxed);
         ui.ctx().request_repaint();
 
         ResizableWindow::new("resize")
@@ -171,7 +172,11 @@ impl NiceEguiApp for RingModEditor {
 
                     spectrum_view(ui, spectrum_rect, params, shared, spectrum);
                     carrier_view(ui, side, params, shared);
-                    controls(ui, setter, bottom, params, shared);
+                    if advanced {
+                        controls(ui, setter, bottom, params, shared);
+                    } else {
+                        simple_controls(ui, setter, bottom, params);
+                    }
                 });
             });
     }
@@ -216,13 +221,23 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &R
                 (ModeParam::Ring, "RING", "Multiply the input by the carrier: every frequency splits into a sum and a difference"),
                 (ModeParam::Shift, "SHIFT", "Move every frequency by the same number of Hz, up or down, with a Hilbert single-sideband shifter"),
             ],
-            Vec2::new(80.0, 22.0),
+            Vec2::new(70.0, 22.0),
         );
-        ui.add_space(20.0);
+        ui.add_space(16.0);
+        let advanced = params.advanced_view.load(Ordering::Relaxed);
+        for (text, value, hover) in [
+            ("SIMPLE", false, "The main controls only. The hidden ones keep working as set"),
+            ("ADVANCED", true, "Every control: fine shift, stereo, modulation and feedback"),
+        ] {
+            if ui.add_sized([80.0, 22.0], egui::Button::selectable(advanced == value, text)).on_hover_text(hover).clicked() {
+                params.advanced_view.store(value, Ordering::Relaxed);
+            }
+        }
+        ui.add_space(16.0);
         ui.label(RichText::new("PRESET").color(LABEL));
         let selected = current(params);
         egui::ComboBox::from_id_salt("preset")
-            .width(170.0)
+            .width(150.0)
             .selected_text(selected.map_or("Custom", |p| p.name))
             .show_ui(ui, |ui| {
                 for preset in &PRESETS {
@@ -438,54 +453,132 @@ fn carrier_view(ui: &mut egui::Ui, rect: Rect, params: &RingModParams, shared: &
     painter.text(Pos2::new(bar.right(), bar.bottom() + 6.0), Align2::RIGHT_TOP, "5 kHz", small, DIM);
 }
 
-/// The four sections of knobs along the bottom.
-fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &RingModParams, shared: &Shared) {
-    let gap = 10.0;
-    let cell = (rect.width() - 3.0 * gap) / 12.0;
-    let mut left = rect.left();
-    let mut section = |cells: f32| {
-        let r = Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(left + cells * cell, rect.bottom()));
-        left = r.right() + gap;
+/// The section panels along the bottom: a row of `cells` knob widths with gaps between, so
+/// both views have knobs of the same size.
+struct Sections {
+    rect: Rect,
+    cell: f32,
+    left: f32,
+}
+
+impl Sections {
+    const GAP: f32 = 10.0;
+
+    fn new(rect: Rect) -> Self {
+        Self { rect, cell: (rect.width() - 3.0 * Self::GAP) / 12.0, left: rect.left() }
+    }
+
+    /// The next panel, `cells` knobs wide, or to the right edge when `None`.
+    fn next(&mut self, cells: Option<f32>) -> Rect {
+        let right = cells.map_or(self.rect.right(), |c| self.left + c * self.cell);
+        let r = Rect::from_min_max(Pos2::new(self.left, self.rect.top()), Pos2::new(right, self.rect.bottom()));
+        self.left = r.right() + Self::GAP;
         r
-    };
-    let ring_rect = section(2.5);
-    let shift_rect = section(3.0);
-    let mod_rect = section(3.5);
-    let out_rect = section(3.0);
-    let knob_area = |r: Rect, i: f32| Rect::from_min_size(Pos2::new(r.left() + cell * i, r.top() + 30.0), Vec2::new(cell, 84.0));
+    }
+
+    /// Where knob `i` (counting from 0, fractions allowed) of a panel goes.
+    fn knob(&self, r: Rect, i: f32) -> Rect {
+        Rect::from_min_size(Pos2::new(r.left() + self.cell * i, r.top() + 30.0), Vec2::new(self.cell, 84.0))
+    }
+}
+
+fn panel(ui: &egui::Ui, r: Rect, title: &str, active: bool) {
+    ui.painter().rect_filled(r, 6.0, PANEL);
+    ui.painter().text(r.left_top() + Vec2::new(12.0, 8.0), Align2::LEFT_TOP, title, FontId::proportional(12.0), if active { LABEL } else { DIM });
+}
+
+fn frequency_knob(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, ring: bool, area: Rect) {
+    knob(ui, setter, &params.frequency, "FREQUENCY", "The carrier's frequency. Below about 20 Hz it's a tremolo, above it a clangy, metallic ring", ring, 0.0, area);
+}
+
+fn waveform_buttons(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, area: Rect) {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    child.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+    let w = area.width();
+    choice(
+        &mut child,
+        setter,
+        &params.waveform,
+        &[
+            (WaveformParam::Sine, "SINE", "A pure carrier: just the sum and the difference"),
+            (WaveformParam::Triangle, "TRIANGLE", "Adds faint odd-harmonic sidebands"),
+            (WaveformParam::Square, "SQUARE", "Strong odd-harmonic sidebands, band-limited"),
+            (WaveformParam::Saw, "SAW", "Every harmonic's sidebands, band-limited"),
+        ],
+        Vec2::new(w, 22.0),
+    );
+}
+
+fn shift_knob(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, ring: bool, area: Rect) {
+    let zero = params.shift.preview_normalized(0.0);
+    knob(ui, setter, &params.shift, "SHIFT", "How far every frequency moves, in Hz. Positive shifts up, negative down", !ring, zero, area);
+}
+
+fn mix_and_output(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, mix: Rect, output: Rect) {
+    knob(ui, setter, &params.mix, "MIX", "The effect against the dry signal. 0% is the input untouched", true, 0.0, mix);
+    let zero = params.output.preview_normalized(0.0);
+    knob(ui, setter, &params.output, "OUTPUT", "The level after the mix", true, zero, output);
+}
+
+/// The simple view's knobs: the carrier or the shift, the mix and the output, and a note
+/// naming any control it hides that's shaping the sound (ADR 0013).
+fn simple_controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &RingModParams) {
+    let mut sections = Sections::new(rect);
+    let ring_rect = sections.next(Some(3.0));
+    let shift_rect = sections.next(Some(2.0));
+    let out_rect = sections.next(Some(3.0));
+    let note_rect = sections.next(None);
+    let cell = sections.cell;
+    let ring = params.mode.value() == ModeParam::Ring;
+
+    panel(ui, ring_rect, "RING", ring);
+    panel(ui, shift_rect, "SHIFT", !ring);
+    panel(ui, out_rect, "OUTPUT", true);
+    panel(ui, note_rect, "ADVANCED", false);
+
+    frequency_knob(ui, setter, params, ring, sections.knob(ring_rect, 0.25));
+    waveform_buttons(ui, setter, params, Rect::from_min_max(Pos2::new(ring_rect.left() + cell * 1.5 + 4.0, ring_rect.top() + 28.0), Pos2::new(ring_rect.right() - 10.0, ring_rect.bottom() - 10.0)));
+    shift_knob(ui, setter, params, ring, sections.knob(shift_rect, 0.5));
+    mix_and_output(ui, setter, params, sections.knob(out_rect, 0.5), sections.knob(out_rect, 1.5));
+
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(note_rect.min + Vec2::new(12.0, 34.0), note_rect.max - Vec2::new(12.0, 10.0))));
+    let ui = &mut child;
+    ui.spacing_mut().item_spacing = Vec2::new(4.0, 8.0);
+    let hidden = params.hidden_changes();
+    if hidden.is_empty() {
+        ui.add(egui::Label::new(RichText::new("Fine shift, stereo, modulation and feedback are in Advanced. Nothing there is set.").size(12.0).color(DIM)).wrap());
+    } else {
+        let text = format!("Also set in Advanced: {}", hidden.join(", "));
+        let label = egui::Label::new(RichText::new(text).size(12.0).color(ACCENT)).wrap().sense(Sense::click());
+        if ui.add(label).on_hover_text("These controls are hidden here but still shape the sound. Click to show them").clicked() {
+            params.advanced_view.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The advanced view: the four sections of knobs along the bottom.
+fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &RingModParams, shared: &Shared) {
+    let mut sections = Sections::new(rect);
+    let ring_rect = sections.next(Some(2.5));
+    let shift_rect = sections.next(Some(3.0));
+    let mod_rect = sections.next(Some(3.5));
+    let out_rect = sections.next(Some(3.0));
+    let cell = sections.cell;
+    let knob_area = |r: Rect, i: f32| sections.knob(r, i);
     let mode = params.mode.value();
     let ring = mode == ModeParam::Ring;
     let stereo_available = shared.channels.load(Ordering::Relaxed) > 1;
 
     for (r, title, active) in [(ring_rect, "RING", ring), (shift_rect, "SHIFT", !ring), (mod_rect, "MODULATION", true), (out_rect, "OUTPUT", true)] {
-        ui.painter().rect_filled(r, 6.0, PANEL);
-        ui.painter().text(r.left_top() + Vec2::new(12.0, 8.0), Align2::LEFT_TOP, title, FontId::proportional(12.0), if active { LABEL } else { DIM });
+        panel(ui, r, title, active);
     }
 
     // Ring: frequency and waveform.
-    knob(ui, setter, &params.frequency, "FREQUENCY", "The carrier's frequency. Below about 20 Hz it's a tremolo, above it a clangy, metallic ring", ring, 0.0, knob_area(ring_rect, 0.0));
-    {
-        let area = Rect::from_min_max(Pos2::new(ring_rect.left() + cell + 4.0, ring_rect.top() + 28.0), Pos2::new(ring_rect.right() - 10.0, ring_rect.bottom() - 10.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
-        child.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        let w = area.width();
-        choice(
-            &mut child,
-            setter,
-            &params.waveform,
-            &[
-                (WaveformParam::Sine, "SINE", "A pure carrier: just the sum and the difference"),
-                (WaveformParam::Triangle, "TRIANGLE", "Adds faint odd-harmonic sidebands"),
-                (WaveformParam::Square, "SQUARE", "Strong odd-harmonic sidebands, band-limited"),
-                (WaveformParam::Saw, "SAW", "Every harmonic's sidebands, band-limited"),
-            ],
-            Vec2::new(w, 22.0),
-        );
-    }
+    frequency_knob(ui, setter, params, ring, knob_area(ring_rect, 0.0));
+    waveform_buttons(ui, setter, params, Rect::from_min_max(Pos2::new(ring_rect.left() + cell + 4.0, ring_rect.top() + 28.0), Pos2::new(ring_rect.right() - 10.0, ring_rect.bottom() - 10.0)));
 
     // Shift: coarse, fine and stereo.
-    let zero = params.shift.preview_normalized(0.0);
-    knob(ui, setter, &params.shift, "SHIFT", "How far every frequency moves, in Hz. Positive shifts up, negative down", !ring, zero, knob_area(shift_rect, 0.0));
+    shift_knob(ui, setter, params, ring, knob_area(shift_rect, 0.0));
     let zero = params.fine.preview_normalized(0.0);
     knob(ui, setter, &params.fine, "FINE", "Added to the shift, for slow beating and phasing effects", !ring, zero, knob_area(shift_rect, 1.0));
     {
@@ -530,9 +623,7 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &RingMo
     knob(ui, setter, &params.lfo_rate, "LFO RATE", "The LFO's speed in cycles per second", source == ModSourceParam::Lfo, 0.0, knob_area(mod_rect, 2.5));
 
     knob(ui, setter, &params.feedback, "FEEDBACK", "Feeds the effect's output back into its input, through a soft limiter. In shift mode it makes rising or falling spirals", true, 0.0, knob_area(out_rect, 0.0));
-    knob(ui, setter, &params.mix, "MIX", "The effect against the dry signal. 0% is the input untouched", true, 0.0, knob_area(out_rect, 1.0));
-    let zero = params.output.preview_normalized(0.0);
-    knob(ui, setter, &params.output, "OUTPUT", "The level after the mix", true, zero, knob_area(out_rect, 2.0));
+    mix_and_output(ui, setter, params, knob_area(out_rect, 1.0), knob_area(out_rect, 2.0));
 }
 
 /// A knob with its name and value under it. Drag up and down to turn it (hold Shift for fine

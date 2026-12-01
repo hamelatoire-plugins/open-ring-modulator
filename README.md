@@ -5,7 +5,7 @@ written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug) and e
 the sound by a carrier oscillator for clangy, bell-like sidebands, or move every frequency by
 the same number of Hz with a single-sideband shifter, and watch the spectrum move as you play.
 
-<img src="docs/screenshots/plugin.png" alt="Open Ring Modulator in ring mode: the input's spectrum in grey and the output's in orange with the carrier marked, the carrier's sine for both channels, the LFO's sweep range, and the ring, shift, modulation and output knobs" width="760">
+<img src="docs/screenshots/plugin.png" alt="Open Ring Modulator in ring mode: the input's spectrum in grey and the output's in orange with the carrier marked, the carrier's sine for both channels, the LFO's sweep range, and the ring, shift and output knobs in the simple view" width="760">
 
 - **Two modes**, switched with a 10 ms crossfade so it never clicks:
   - **Ring**: the input times a **carrier** from 0.1 Hz to 5 kHz, a **sine**, **triangle**,
@@ -27,10 +27,14 @@ the same number of Hz with a single-sideband shifter, and watch the spectrum mov
 - The **input's and output's spectra**, live, with the carrier or the shift marked; the
   **carrier's waveform** or a **phasor** turning with the shift; and where the modulation has
   moved the frequency within its range.
+- **Simple and advanced views**, picked at the top. Simple shows the frequency and waveform, the
+  shift, mix and output; advanced adds fine shift, stereo, modulation and feedback. Hidden
+  controls keep shaping the sound, and the simple view names any that are changed. The preset
+  menu works in both.
 - Mono or stereo, with **no latency**. Drag the corner to resize the window. Drag a knob up or
   down to turn it, hold Shift for fine steps, and double-click to reset it.
 
-<img src="docs/screenshots/shift.png" alt="Open Ring Modulator in shift mode: the output's spectrum moved up from the input's, an arrow showing a 29 Hz shift, a phasor for the left and right channels turning opposite ways, and the knobs" width="760">
+<img src="docs/screenshots/shift.png" alt="Open Ring Modulator in shift mode: the output's spectrum moved up from the input's, an arrow showing a 29 Hz shift, a phasor for the left and right channels turning opposite ways, and the advanced view's knobs" width="760">
 
 ## How it works
 
@@ -121,7 +125,7 @@ opposite shift and quarter-cycle carrier, that a zero shift keeps the level, tha
 the envelope move the frequency by the depth in octaves, that frequencies stay below Nyquist,
 stability at maximum feedback with the tail decaying to silence, no NaNs or denormals from
 extreme settings or NaN and infinite input, that switching the mode doesn't click, mono input,
-the waveforms and the polyBLEP, the envelope follower, the editor's sample ring, that every
+the waveforms and the polyBLEP, the envelope follower, the editor's sample ring, that the simple view names the hidden controls that are changed and the view is saved with the session, that every
 preset names real parameters in range, sets them and is recognised once applied, and that
 processing never allocates.
 
