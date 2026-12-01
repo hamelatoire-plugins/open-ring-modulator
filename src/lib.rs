@@ -8,6 +8,7 @@ pub mod envelope;
 pub mod hilbert;
 pub mod modulator;
 pub mod oscillator;
+pub mod presets;
 
 use modulator::{
     BlockSettings, ModSource, Mode, RingModulator, SampleSettings, MAX_CHANNELS, MAX_FEEDBACK, MAX_FINE_HZ,
@@ -461,6 +462,7 @@ nice_export_vst3!(OpenRingModulator);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use presets::{current, Preset, PRESETS};
 
     #[test]
     fn hz_text_round_trips() {
@@ -520,6 +522,83 @@ mod tests {
                 ring.push(&block);
             }
         });
+    }
+
+    /// Sets a parameter the way a host does.
+    fn set_plain<P: Param>(param: &P, value: P::Plain) {
+        // SAFETY: the parameter outlives the call, and nothing else reads it meanwhile.
+        unsafe { param.as_ptr()._internal_set_normalized_value(param.preview_normalized(value)) };
+    }
+
+    /// Sets every parameter a preset sets, the way applying it through the host does.
+    fn load(params: &RingModParams, preset: &Preset) {
+        for (id, ptr, _) in params.param_map() {
+            unsafe {
+                if let Some(t) = preset.target(&id, ptr) {
+                    ptr._internal_set_normalized_value(t);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn presets_name_real_parameters_in_range() {
+        let params = RingModParams::default();
+        let map = params.param_map();
+        let names: Vec<_> = PRESETS.iter().map(|p| p.name).collect();
+        assert_eq!(
+            names,
+            [
+                "Bell Tones", "Robot Voice", "Choppy Tremolo", "Clanging Metal", "Drifting Sidebands", "Envelope Growl",
+                "Wide Detune", "Endless Rise", "Endless Fall", "Off-Key Shimmer", "Seasick Drop",
+            ]
+        );
+        for preset in &PRESETS {
+            for &(id, plain) in preset.values {
+                assert!(!presets::KEPT.contains(&id), "{}: sets the global {id}", preset.name);
+                let (_, ptr, _) = map.iter().find(|(i, _, _)| i == id).unwrap_or_else(|| panic!("{}: no parameter {id}", preset.name));
+                let back = unsafe { ptr.preview_plain(ptr.preview_normalized(plain)) };
+                assert!((back - plain).abs() <= plain.abs() * 1e-3 + 1e-3, "{}: {id} = {plain} comes back as {back}", preset.name);
+            }
+        }
+        // Both modes are covered.
+        for mode in [0.0, 1.0] {
+            assert!(PRESETS.iter().any(|p| p.values.contains(&("mode", mode))));
+        }
+    }
+
+    #[test]
+    fn applying_a_preset_sets_its_parameters() {
+        let params = RingModParams::default();
+        set_plain(&params.mix, 0.4);
+        set_plain(&params.output, -6.0);
+        set_plain(&params.waveform, WaveformParam::Saw);
+        load(&params, &PRESETS[7]); // Endless Rise
+        assert_eq!(params.mode.value(), ModeParam::Shift);
+        assert!((params.shift.value() - 7.0).abs() < 1e-2);
+        assert!((params.feedback.value() - 0.75).abs() < 1e-4);
+        // What the preset leaves out goes back to its default.
+        assert_eq!(params.waveform.value(), WaveformParam::Sine);
+        assert_eq!(params.mod_source.value(), ModSourceParam::Off);
+        // The globals stay where they were.
+        assert!((params.mix.value() - 0.4).abs() < 1e-4);
+        assert!((params.output.value() + 6.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_applied_preset_is_recognised_until_a_knob_moves() {
+        let params = RingModParams::default();
+        assert!(current(&params).is_none());
+        for preset in &PRESETS {
+            load(&params, preset);
+            assert_eq!(current(&params).map(|p| p.name), Some(preset.name));
+            // The global controls don't count.
+            set_plain(&params.mix, 0.3);
+            set_plain(&params.output, -3.0);
+            assert_eq!(current(&params).map(|p| p.name), Some(preset.name));
+        }
+        set_plain(&params.fine, 1.5);
+        assert!(current(&params).is_none());
     }
 
     #[test]

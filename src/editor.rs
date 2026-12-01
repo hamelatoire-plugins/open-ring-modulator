@@ -1,5 +1,6 @@
 use crate::modulator::{MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ};
 use crate::oscillator::waveform_value;
+use crate::presets::{current, PRESETS};
 use crate::{hz_to_string, shift_to_string, ModSourceParam, ModeParam, RingModParams, Shared, WaveformParam};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape as Path, Stroke, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
@@ -157,7 +158,7 @@ impl NiceEguiApp for RingModEditor {
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -203,7 +204,7 @@ fn choice<T: Enum + PartialEq + Copy + 'static>(
     }
 }
 
-fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, shared: &Shared) {
+fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &RingModParams, shared: &Shared) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN RING MODULATOR").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
@@ -217,6 +218,20 @@ fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &RingModParams, shar
             ],
             Vec2::new(80.0, 22.0),
         );
+        ui.add_space(20.0);
+        ui.label(RichText::new("PRESET").color(LABEL));
+        let selected = current(params);
+        egui::ComboBox::from_id_salt("preset")
+            .width(170.0)
+            .selected_text(selected.map_or("Custom", |p| p.name))
+            .show_ui(ui, |ui| {
+                for preset in &PRESETS {
+                    let is = selected.is_some_and(|p| p.name == preset.name);
+                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
+                        preset.apply(params, gui);
+                    }
+                }
+            });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let text = match params.mode.value() {
                 ModeParam::Ring => format!("carrier {}", hz_to_string(shared.carrier_hz.load(Ordering::Relaxed))),
