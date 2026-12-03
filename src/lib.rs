@@ -1,7 +1,7 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 mod editor;
 pub mod envelope;
@@ -9,6 +9,7 @@ pub mod hilbert;
 pub mod modulator;
 pub mod oscillator;
 pub mod presets;
+pub mod user_presets;
 
 use modulator::{
     BlockSettings, ModSource, Mode, RingModulator, SampleSettings, MAX_CHANNELS, MAX_FEEDBACK, MAX_FINE_HZ,
@@ -188,6 +189,10 @@ pub struct RingModParams {
     pub mix: FloatParam,
     #[id = "output"]
     pub output: FloatParam,
+    /// The user preset last loaded or saved from the menu, by name, or empty (ADR 0015). Saved
+    /// with the session but not a parameter: it changes nothing in the sound.
+    #[persist = "user-preset"]
+    pub user_preset: Arc<RwLock<String>>,
 }
 
 pub fn hz_to_string(v: f32) -> String {
@@ -302,6 +307,7 @@ impl Default for RingModParams {
                 .with_smoother(SmoothingStyle::Linear(30.0))
                 .with_step_size(0.1)
                 .with_unit(" dB"),
+            user_preset: Arc::new(RwLock::new(String::new())),
         }
     }
 }

@@ -1,7 +1,8 @@
 use crate::modulator::{MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ};
 use crate::oscillator::waveform_value;
-use crate::presets::{current, PRESETS};
-use crate::{hz_to_string, shift_to_string, ModSourceParam, ModeParam, RingModParams, Shared, WaveformParam};
+use crate::presets::{current, KEPT, PRESETS};
+use crate::user_presets::{Factory, PresetMenu};
+use crate::{hz_to_string, shift_to_string, ModSourceParam, ModeParam, OpenRingModulator, RingModParams, Shared, WaveformParam};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape as Path, Stroke, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
 use nice_plug_egui::{
@@ -50,7 +51,13 @@ pub fn create(editor_state: Arc<EguiEditorState>, params: Arc<RingModParams>, sh
         editor_state,
         RepaintNotifier::new(),
         EguiNiceSettings::new().with_resize_hint(ResizeHint::resizable().with_min_logical_size(MIN_SIZE)),
-        RingModEditor { params, shared, gui: None, spectrum: Spectrum::new() },
+        RingModEditor {
+            presets: PresetMenu::new(OpenRingModulator::NAME, OpenRingModulator::CLAP_ID, &KEPT, params.user_preset.clone()),
+            params,
+            shared,
+            gui: None,
+            spectrum: Spectrum::new(),
+        },
     )
 }
 
@@ -122,6 +129,8 @@ pub struct RingModEditor {
     /// Only set while the window is open.
     gui: Option<GuiContext>,
     spectrum: Spectrum,
+    /// The preset menu, with the user presets (ADR 0015).
+    presets: PresetMenu,
 }
 
 impl NiceEguiApp for RingModEditor {
@@ -137,6 +146,7 @@ impl NiceEguiApp for RingModEditor {
         style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
         ctx.set_global_style(style);
         self.gui = Some(gui);
+        self.presets.refresh();
         Ok(())
     }
 
@@ -159,7 +169,7 @@ impl NiceEguiApp for RingModEditor {
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, gui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared, &mut self.presets);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -209,7 +219,14 @@ fn choice<T: Enum + PartialEq + Copy + 'static>(
     }
 }
 
-fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &RingModParams, shared: &Shared) {
+fn top_bar(
+    ui: &mut egui::Ui,
+    gui: &GuiContext,
+    setter: &ParamSetter,
+    params: &RingModParams,
+    shared: &Shared,
+    presets: &mut PresetMenu,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN RING MODULATOR").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
@@ -235,18 +252,11 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &R
         }
         ui.add_space(16.0);
         ui.label(RichText::new("PRESET").color(LABEL));
-        let selected = current(params);
-        egui::ComboBox::from_id_salt("preset")
-            .width(150.0)
-            .selected_text(selected.map_or("Custom", |p| p.name))
-            .show_ui(ui, |ui| {
-                for preset in &PRESETS {
-                    let is = selected.is_some_and(|p| p.name == preset.name);
-                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
-                        preset.apply(params, gui);
-                    }
-                }
-            });
+        let factory: Vec<Factory> = PRESETS.iter().map(|p| Factory { name: p.name, description: p.description }).collect();
+        let selected = current(params).and_then(|c| PRESETS.iter().position(|p| p.name == c.name));
+        if let Some(preset) = presets.ui(ui, params, gui, &factory, selected).and_then(|i| PRESETS.get(i)) {
+            preset.apply(params, gui);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let text = match params.mode.value() {
                 ModeParam::Ring => format!("carrier {}", hz_to_string(shared.carrier_hz.load(Ordering::Relaxed))),

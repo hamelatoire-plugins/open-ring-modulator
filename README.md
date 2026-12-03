@@ -24,6 +24,11 @@ the same number of Hz with a single-sideband shifter, and watch the spectrum mov
   Drifting Sidebands and Envelope Growl ring; Wide Detune, Endless Rise, Endless Fall, Off-Key
   Shimmer and Seasick Drop shift. They leave the mix and output where they are, and the menu
   shows a preset's name until a knob moves.
+- **User presets**: save the current settings under a name, then load or delete them from the
+  same menu. Each is a JSON file in `Documents\Hamelatoire\Open Ring Modulator\Presets` on
+  Windows, `~/Documents/Hamelatoire/Open Ring Modulator/Presets` on Linux, or
+  `~/Library/Audio/Presets/Hamelatoire/Open Ring Modulator/Presets` on macOS, which the menu's
+  Folder button opens. Share one by sending the file. See [ADR 0015](docs/adr/0015-user-presets.md).
 - The **input's and output's spectra**, live, with the carrier or the shift marked; the
   **carrier's waveform** or a **phasor** turning with the shift; and where the modulation has
   moved the frequency within its range.
@@ -156,7 +161,10 @@ the envelope move the frequency by the depth in octaves, that frequencies stay b
 stability at maximum feedback with the tail decaying to silence, no NaNs or denormals from
 extreme settings or NaN and infinite input, that switching the mode doesn't click, mono input,
 the waveforms and the polyBLEP, the envelope follower, the editor's sample ring, that the simple view names the hidden controls that are changed and the view is saved with the session, that every
-preset names real parameters in range, sets them and is recognised once applied, and that
+preset names real parameters in range, sets them and is recognised once applied, that a user
+preset saves and loads back the same values (keeping the mix and output, ignoring unknown
+parameters and filling missing ones with their defaults), that bad files are skipped, that
+names are made safe for file names and that the presets folder is per plugin, and that
 processing never allocates.
 
 ## Releases
