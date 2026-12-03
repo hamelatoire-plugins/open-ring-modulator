@@ -1,6 +1,6 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 mod editor;
@@ -154,6 +154,10 @@ impl ModSourceParam {
 
 #[derive(Params)]
 pub struct RingModParams {
+    /// Whether the editor shows every control or only the main ones (ADR 0013). Saved with
+    /// the session but not a parameter: it changes nothing in the sound.
+    #[persist = "advanced_view"]
+    pub advanced_view: Arc<AtomicBool>,
     #[id = "mode"]
     pub mode: EnumParam<ModeParam>,
     /// The ring modulator's carrier frequency.
@@ -230,9 +234,31 @@ fn percent(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
         .with_string_to_value(formatters::s2v_f32_percentage())
 }
 
+impl RingModParams {
+    /// The names of the controls only the advanced view shows that are away from their
+    /// defaults, so the simple view can say that something it hides is shaping the sound.
+    /// The modulation's depth and rate only count through its source: with it off they do
+    /// nothing.
+    pub fn hidden_changes(&self) -> Vec<&'static str> {
+        fn changed<P: Param>(param: &P) -> bool {
+            param.unmodulated_normalized_value() != param.default_normalized_value()
+        }
+        [
+            ("Fine", changed(&self.fine)),
+            ("Stereo", changed(&self.stereo)),
+            ("Modulation", changed(&self.mod_source)),
+            ("Feedback", changed(&self.feedback)),
+        ]
+        .into_iter()
+        .filter_map(|(name, changed)| changed.then_some(name))
+        .collect()
+    }
+}
+
 impl Default for RingModParams {
     fn default() -> Self {
         Self {
+            advanced_view: Arc::new(AtomicBool::new(false)),
             mode: EnumParam::new("Mode", ModeParam::Ring),
             frequency: FloatParam::new(
                 "Frequency",
@@ -539,6 +565,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn simple_view_flags_hidden_controls_that_shape_the_sound() {
+        let params = RingModParams::default();
+        assert!(params.hidden_changes().is_empty());
+        // The depth and rate mean nothing while the modulation is off.
+        set_plain(&params.mod_depth, 3.0);
+        set_plain(&params.lfo_rate, 4.0);
+        assert!(params.hidden_changes().is_empty());
+        set_plain(&params.mod_source, ModSourceParam::Lfo);
+        set_plain(&params.feedback, 0.3);
+        assert_eq!(params.hidden_changes(), ["Modulation", "Feedback"]);
+        // Controls the simple view shows don't count.
+        set_plain(&params.frequency, 1_000.0);
+        set_plain(&params.mix, 0.5);
+        assert_eq!(params.hidden_changes().len(), 2);
+    }
+
+    #[test]
+    fn the_view_is_saved_with_the_session() {
+        let params = RingModParams::default();
+        params.advanced_view.store(true, Ordering::Relaxed);
+        let saved = params.serialize_fields();
+        let loaded = RingModParams::default();
+        assert!(!loaded.advanced_view.load(Ordering::Relaxed));
+        loaded.deserialize_fields(&saved);
+        assert!(loaded.advanced_view.load(Ordering::Relaxed));
     }
 
     #[test]
