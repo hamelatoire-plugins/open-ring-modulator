@@ -19,6 +19,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/envelope.rs`: the envelope follower, adapted from Open Auto Filter (ADR 0005).
 - `src/modulator.rs`: the engine: both modes and their crossfade, modulation, stereo, feedback (ADR 0006), mix and output gain.
 - `src/lib.rs`: parameters, the lock-free sample rings for the editor (ADR 0007). `src/editor.rs`: the window and its FFT, with the simple and advanced views (ADR 0014). A new control goes in one view or the other; an advanced-only one also goes in `RingModParams::hidden_changes`.
+- `src/presets.rs`: the factory presets (ADR 0012). `src/user_presets.rs`: the user presets, saved as JSON files (ADR 0015), copied unchanged from the other Hamelatoire plugins; a fix there goes to every plugin.
 
 ## Rules the code depends on
 
@@ -26,7 +27,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - **Mix 0 is bit-transparent and there's no latency:** the dry path is never filtered or delayed, and the Hilbert filter needs no lookahead (`mix_zero_is_bit_transparent`, ADR 0003). A change that adds latency must report it from `activate()` and delay the dry path to match.
 - **The shift's sign:** positive shifts up. `shifting_moves_every_frequency_by_the_same_hz` checks it, and the sign of the `q` term in `modulator.rs` depends on which way the Hilbert pair's quadrature runs.
 - **No NaNs or denormals out:** non-finite input is treated as silence, the filter states and the feedback path are flushed, and feedback goes through a soft limit, capped at 95% (`no_nans_or_denormals_at_extreme_settings`, `stable_at_max_feedback`).
-- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the enum variant `#[id]`s, the `advanced_view` persist key (ADR 0014), `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0011), the installer's `AppId` (ADR 0010) and the macOS package identifiers (ADR 0013). Renaming one breaks every saved session or install, so add new ones beside the old ones.
+- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the enum variant `#[id]`s, the `advanced_view` persist key (ADR 0014), the `user-preset` persist key (ADR 0015), `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0011), the installer's `AppId` (ADR 0010) and the macOS package identifiers (ADR 0013). Renaming one breaks every saved session or install, so add new ones beside the old ones.
 - **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
 ## Pull requests
