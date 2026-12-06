@@ -145,6 +145,28 @@ To build the package yourself on a Mac, bundle the plugin and the Audio Unit as 
 `./installer/macos/build.sh`. It writes the package to `target/installer/`. See
 [ADR 0013](docs/adr/0013-macos-installer-with-pkgbuild.md).
 
+### Installing on Linux with a package
+
+Each release has a package for each distribution family, from the
+[latest release](https://github.com/hamelatoire-plugins/open-ring-modulator/releases/latest):
+
+- Debian and Ubuntu: `open-ring-modulator-<version>-linux-amd64.deb`, with `sudo apt install ./<file>`
+- Fedora: `open-ring-modulator-<version>-linux-x86_64.rpm`, with `sudo dnf install ./<file>`
+- Arch: `open-ring-modulator-<version>-linux-x86_64.pkg.tar.zst`, with `sudo pacman -U ./<file>`
+
+The plugins go to `/usr/lib/vst3/OpenRingModulator.vst3` and `/usr/lib/clap/OpenRingModulator.clap`,
+where hosts look by default. Installing needs root. Remove the plugin with the same package manager:
+`sudo apt remove open-ring-modulator`, `sudo dnf remove open-ring-modulator` or
+`sudo pacman -R open-ring-modulator`.
+
+Without root, copy the bundles into `~/.vst3` and `~/.clap` from the zip instead. Then your host
+may list the plugin twice if the package is installed too.
+
+To build the packages yourself, bundle the plugin, then run `./installer/linux/build.sh`. It
+builds whichever of `dpkg-deb`, `rpmbuild` and `makepkg` is installed, and writes to
+`target/installer/`. Run `makepkg` as a normal user. See
+[ADR 0016](docs/adr/0016-linux-packages.md).
+
 ## Tests
 
 ```sh
@@ -179,8 +201,8 @@ label to the pull request before merging it:
 | `release:major` | 0.1.4 → 1.0.0   |
 
 A merge without one of these labels publishes nothing. The release has the VST3 and CLAP
-bundles for Windows, Linux and macOS attached, the Audio Unit in the macOS zip, and the Windows and macOS
-installers. To publish a specific version, push a tag such as `v0.2.0`. See
+bundles for Windows, Linux and macOS attached, the Audio Unit in the macOS zip, the Windows and macOS
+installers, and the Linux packages (.deb, .rpm and Arch). To publish a specific version, push a tag such as `v0.2.0`. See
 [ADR 0009](docs/adr/0009-release-label-on-the-pull-request.md).
 
 After a release, run `/update-website` in Claude Code. The skill in
